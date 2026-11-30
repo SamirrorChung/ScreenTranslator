@@ -1,6 +1,6 @@
 # 螢幕翻譯
 
-在畫面上圈一塊區域，程式每隔約 250 毫秒擷取一次。文字沒變就略過；有變就用本機 [Ollama](https://ollama.com) 譯成繁體中文，再把譯文蓋回原處。遮罩可以點穿，也不會被自己擷取進去。
+在畫面上圈一塊區域，程式定期擷取（Mac 約每 250 毫秒，Windows 約每 150 毫秒）。文字沒變就略過；有變就用本機 [Ollama](https://ollama.com) 譯成繁體中文，再把譯文蓋回原處。遮罩可以點穿，也不會被自己擷取進去。
 
 同一套行為有兩個獨立程式，沒有共用程式碼：
 
@@ -9,7 +9,7 @@
 | 程式 | Swift 6、AppKit 選單列 | C#、WPF，系統匣 |
 | 系統 | macOS 14 以上 | Windows 10 2004 以上，含 Windows 11 |
 | 擷取 | ScreenCaptureKit | 螢幕 BitBlt |
-| 辨識 | Apple Vision | Windows 11 剪取工具的 OneOCR |
+| 辨識 | Apple Vision | PP-OCRv5 中日文模型 |
 | 設定 | UserDefaults | `%AppData%\ScreenTranslator\settings.json` |
 
 預設連到 `http://127.0.0.1:11434`，模型是 `qwen2.5:7b`。目標語言固定是繁體中文。
@@ -32,9 +32,9 @@ ollama pull qwen2.5:7b
 來源語言有：自動、日文、英文、簡體中文、繁體中文。
 
 - Mac 的「自動」會依序嘗試日文、英文、繁體中文、簡體中文，並依辨識信心取用。
-- Windows 不看來源語言，一律用剪取工具的 OneOCR。來源語言只影響翻譯提示。
+- Windows 不看來源語言，一律用 PP-OCRv5。來源語言只影響翻譯提示。連續兩次讀到同一段文字才翻譯，避免逐字跳出時閃爍。背景一直在動也會辨識。
 
-翻譯結果會快取。畫面短時間變成空白時，遮罩會再留約 0.4 秒才清掉，避免字幕閃爍。
+翻譯結果會快取。Mac 在畫面短時間變成空白時，遮罩會再留約 0.4 秒才清掉。Windows 連續兩次沒有讀到文字就清掉遮罩。
 
 ### Mac 權限
 
@@ -42,7 +42,7 @@ ollama pull qwen2.5:7b
 
 ### Windows 光學字元辨識
 
-Windows 版使用已安裝的「剪取工具」裡的 OneOCR，不需要另外安裝語言的光學字元辨識。第一次辨識會把辨識檔複製到 `%LocalAppData%\ScreenTranslator\oneocr`。沒有剪取工具時，設定視窗會提示到 Microsoft Store 安裝。
+Windows 版使用 PP-OCRv5 的中日文模型，不需要安裝語言的光學字元辨識，也不需要剪取工具。偵測模型會跟著建置結果放在程式旁邊的 `models\v5`。第一次辨識時，識別模型會下載到 `%LocalAppData%\ScreenTranslator\ppocrv5`，需要網路。設定視窗的「重新整理」會立刻再辨識一次，就算畫面沒有變。
 
 ## 建置
 
@@ -55,7 +55,21 @@ scripts/build-app.sh
 
 產出是 `dist/ScreenTranslator.app`。
 
-Windows 需要 .NET 8 SDK（`Windows/global.json` 指定 8.0.406，可往後相容到同系列較新的 8.x）。在存放庫根目錄執行：
+Windows 11 可以一次裝好並建置。在存放庫根目錄執行：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\setup-windows.ps1
+```
+
+它會檢查並補上 .NET 8 SDK 與 Ollama，拉下預設模型 `qwen2.5:7b`，然後建置並啟動。要換模型：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\setup-windows.ps1 -Model qwen3.5:9b
+```
+
+需要網路。安裝程式可能跳出系統許可。識別模型不會從別台電腦拷來；第一次辨識時下載到 `%LocalAppData%\ScreenTranslator\ppocrv5`。
+
+若這些都已經裝好，只要自己建置。需要 .NET 8 SDK（`Windows/global.json` 指定 8.0.406，可往後相容到同系列較新的 8.x）：
 
 ```powershell
 dotnet test Windows\ScreenTranslator.sln
@@ -77,6 +91,7 @@ Mac/
   Package.swift
 scripts/build-app.sh
 scripts/build-windows.ps1
+scripts/setup-windows.ps1
 Windows/
   ScreenTranslator.Core/         同一套翻譯流程的 C# 實作
   ScreenTranslator.Core.Tests/

@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="翻譯紀錄"
         Width="560"
-        Height="640"
+        Height="760"
         MinWidth="420"
         MinHeight="360"
         WindowStartupLocation="CenterScreen"
@@ -28,11 +28,18 @@
                    TextWrapping="Wrap"
                    Foreground="#666666"/>
         <TextBlock DockPanel.Dock="Top"
-                   Text="只顯示最近一次實際送到 Ollama 的請求。相同文字走快取時不會更新。"
+                   Text="OCR 在每次辨識後更新，沒有字也會留下。翻譯只顯示最近一次實際送到 Ollama 的請求。"
                    TextWrapping="Wrap"
                    Foreground="#888888"
                    FontSize="12"
                    Margin="0,4,0,12"/>
+        <TextBlock x:Name="OcrHeader"
+                   DockPanel.Dock="Top"
+                   Text="還沒有辨識過。"
+                   TextWrapping="Wrap"
+                   Foreground="#666666"
+                   Margin="0,0,0,4"/>
+        <TextBox x:Name="OcrBox" DockPanel.Dock="Top" Height="110" Style="{StaticResource LogBox}" Margin="0,0,0,12"/>
         <TextBlock DockPanel.Dock="Top" Text="System prompt" FontWeight="SemiBold" Margin="0,0,0,4"/>
         <TextBox x:Name="PromptBox" DockPanel.Dock="Top" Height="150" Style="{StaticResource LogBox}" Margin="0,0,0,12"/>
         <TextBlock DockPanel.Dock="Top" Text="送出內容" FontWeight="SemiBold" Margin="0,0,0,4"/>

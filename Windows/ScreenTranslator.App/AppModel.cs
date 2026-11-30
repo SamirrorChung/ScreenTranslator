@@ -155,6 +155,19 @@ public sealed class AppModel : INotifyPropertyChanged
         else Start();
     }
 
+    public void Refresh()
+    {
+        if (_region is null)
+        {
+            Status = "請先圈選區域";
+            return;
+        }
+
+        _forceRefresh = true;
+        if (!IsRunning) Start();
+        else Status = "重新辨識中";
+    }
+
     public void SelectRegion()
     {
         var resume = IsRunning;
@@ -328,6 +341,9 @@ public sealed class AppModel : INotifyPropertyChanged
     private async Task RunLoop(CancellationToken token)
     {
         ulong? lastHash = null;
+        string? seenText = null;
+        string? settledText = null;
+        IReadOnlyList<RecognizedLine>? seenLines = null;
         while (!token.IsCancellationRequested)
         {
             var started = Stopwatch.GetTimestamp();
@@ -347,13 +363,39 @@ public sealed class AppModel : INotifyPropertyChanged
                 var frame = await FrameReader.ReadAsync(
                     snapshot.Region,
                     snapshot.Language,
-                    snapshot.ForceRefresh ? null : lastHash,
+                    lastHash,
+                    snapshot.ForceRefresh,
                     token);
                 if (frame.Hash is { } hash) lastHash = hash;
-                if (frame.Changed)
+
+                var commit = false;
+                IReadOnlyList<RecognizedLine> lines = [];
+                var signature = seenText ?? "";
+                if (!frame.Recognized)
                 {
-                    var update = await snapshot.Pipeline.Update(frame.Lines, DateTime.UtcNow);
-                    await _dispatcher.InvokeAsync(() => Apply(update, frame.PixelScale));
+                    commit = seenText != settledText && seenLines is not null;
+                    if (commit)
+                    {
+                        lines = seenLines!;
+                        signature = seenText ?? "";
+                    }
+                }
+                else
+                {
+                    signature = TextSignature(frame.Lines);
+                    var repeated = seenText == signature;
+                    seenText = signature;
+                    seenLines = frame.Lines;
+                    commit = snapshot.ForceRefresh || (repeated && signature != settledText);
+                    lines = frame.Lines;
+                }
+
+                if (commit)
+                {
+                    var update = await UpdateFrame(snapshot.Pipeline, lines, signature);
+                    settledText = signature;
+                    var scale = frame.PixelScale;
+                    await _dispatcher.InvokeAsync(() => Apply(update, scale));
                 }
                 else
                 {
@@ -378,7 +420,7 @@ public sealed class AppModel : INotifyPropertyChanged
             }
 
             var elapsed = Stopwatch.GetElapsedTime(started);
-            var interval = TimeSpan.FromMilliseconds(250);
+            var interval = TimeSpan.FromMilliseconds(150);
             if (elapsed < interval)
             {
                 try
@@ -391,6 +433,30 @@ public sealed class AppModel : INotifyPropertyChanged
                 }
             }
         }
+    }
+
+    private static async Task<PipelineUpdate> UpdateFrame(
+        TranslationPipeline pipeline,
+        IReadOnlyList<RecognizedLine> lines,
+        string signature)
+    {
+        var now = DateTime.UtcNow;
+        var update = await pipeline.Update(lines, now);
+        if (signature.Length == 0 && update.Note.Kind == PipelineNoteKind.WaitingToClear)
+            update = await pipeline.Update([], now.Add(TranslatorConfig.Default.EmptyHold));
+        return update;
+    }
+
+    private static string TextSignature(IReadOnlyList<RecognizedLine> lines)
+    {
+        var minimum = TranslatorConfig.Default.MinimumConfidence;
+        return string.Join(
+            "\n",
+            lines
+                .Where(line => line.Confidence >= minimum && TranslationText.NormalizeLine(line.Text).Length > 0)
+                .OrderBy(line => line.Y)
+                .ThenBy(line => line.X)
+                .Select(line => TranslationText.NormalizeLine(line.Text)));
     }
 
     private void RefreshOcrWarning()

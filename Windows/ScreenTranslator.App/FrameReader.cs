@@ -2,18 +2,18 @@ namespace ScreenTranslator;
 
 internal sealed class FrameRead
 {
-    public FrameRead(IReadOnlyList<RecognizedLine> lines, double pixelScale, ulong? hash, bool changed)
+    public FrameRead(IReadOnlyList<RecognizedLine> lines, double pixelScale, ulong? hash, bool recognized)
     {
         Lines = lines;
         PixelScale = pixelScale;
         Hash = hash;
-        Changed = changed;
+        Recognized = recognized;
     }
 
     public IReadOnlyList<RecognizedLine> Lines { get; }
     public double PixelScale { get; }
     public ulong? Hash { get; }
-    public bool Changed { get; }
+    public bool Recognized { get; }
 }
 
 internal static class FrameReader
@@ -21,7 +21,8 @@ internal static class FrameReader
     public static async Task<FrameRead> ReadAsync(
         CaptureRegion region,
         SourceLanguage language,
-        ulong? previousHash,
+        ulong? lastHash,
+        bool forceRecognize,
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -29,7 +30,8 @@ internal static class FrameReader
         var grabbed = RegionGrabber.Grab(region);
         var scale = grabbed.Width / region.Width;
         var hash = ImageHash.Digest(grabbed.Pixels, grabbed.Width, grabbed.Height);
-        if (hash is not null && previousHash is not null && hash == previousHash)
+        var pixelsChanged = hash is null || lastHash is null || hash != lastHash;
+        if (!forceRecognize && !pixelsChanged)
             return new FrameRead([], scale, hash, false);
         var lines = await TextRecognizer.RecognizeAsync(grabbed.Pixels, grabbed.Width, grabbed.Height, language);
         cancellationToken.ThrowIfCancellationRequested();

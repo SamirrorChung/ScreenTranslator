@@ -2,13 +2,14 @@ namespace ScreenTranslator;
 
 internal static class TextRecognizer
 {
-    public static string MissingPackMessage(SourceLanguage language) => OneOcr.MissingMessage;
+    public static string MissingPackMessage(SourceLanguage language) => PpOcr.MissingMessage;
 
     public static bool IsAvailable(SourceLanguage language)
     {
+        _ = language;
         try
         {
-            return OneOcr.IsInstalled();
+            return PpOcr.BundledModelsPresent();
         }
         catch (Exception)
         {
@@ -23,6 +24,6 @@ internal static class TextRecognizer
         SourceLanguage language)
     {
         _ = language;
-        return Task.Run(() => OneOcr.Recognize(bgra, width, height));
+        return Task.Run(() => PpOcr.Recognize(bgra, width, height));
     }
 }
