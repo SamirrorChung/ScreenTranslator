@@ -24,6 +24,14 @@ public partial class SettingsWindow : Window
         LanguageBox.DisplayMemberPath = nameof(LanguageOption.Label);
         LanguageBox.SelectedItem = ((LanguageOption[])LanguageBox.ItemsSource)
             .First(option => option.Value == model.SourceLanguage);
+        EngineBox.ItemsSource = new EngineOption[]
+        {
+            new(OcrEngine.PpOcrV5, "PP-OCRv5"),
+            new(OcrEngine.OneOcr, "剪取工具 OneOCR"),
+        };
+        EngineBox.DisplayMemberPath = nameof(EngineOption.Label);
+        EngineBox.SelectedItem = ((EngineOption[])EngineBox.ItemsSource)
+            .First(option => option.Value == model.Engine);
         ModelBox.Text = model.Model;
         UrlBox.Text = model.OllamaUrl;
         OpacitySlider.Value = Math.Clamp(model.Opacity, OpacitySlider.Minimum, OpacitySlider.Maximum);
@@ -33,6 +41,11 @@ public partial class SettingsWindow : Window
         {
             if (_loading || LanguageBox.SelectedItem is not LanguageOption option) return;
             _model.SourceLanguage = option.Value;
+        };
+        EngineBox.SelectionChanged += (_, _) =>
+        {
+            if (_loading || EngineBox.SelectedItem is not EngineOption option) return;
+            _model.Engine = option.Value;
         };
         ModelBox.TextChanged += (_, _) =>
         {
@@ -57,4 +70,6 @@ public partial class SettingsWindow : Window
     private void OnShowLog(object sender, RoutedEventArgs e) => LogWindow.ShowLatest();
 
     private sealed record LanguageOption(SourceLanguage Value, string Label);
+
+    private sealed record EngineOption(OcrEngine Value, string Label);
 }

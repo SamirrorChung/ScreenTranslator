@@ -20,7 +20,7 @@ internal static class FrameReader
 {
     public static async Task<FrameRead> ReadAsync(
         CaptureRegion region,
-        SourceLanguage language,
+        OcrEngine engine,
         ulong? lastHash,
         bool forceRecognize,
         CancellationToken cancellationToken)
@@ -33,7 +33,7 @@ internal static class FrameReader
         var pixelsChanged = hash is null || lastHash is null || hash != lastHash;
         if (!forceRecognize && !pixelsChanged)
             return new FrameRead([], scale, hash, false);
-        var lines = await TextRecognizer.RecognizeAsync(grabbed.Pixels, grabbed.Width, grabbed.Height, language);
+        var lines = await TextRecognizer.RecognizeAsync(grabbed.Pixels, grabbed.Width, grabbed.Height, engine);
         cancellationToken.ThrowIfCancellationRequested();
         return new FrameRead(lines, scale, hash, true);
     }

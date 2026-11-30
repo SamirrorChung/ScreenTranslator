@@ -23,10 +23,12 @@ internal static class PpOcr
     private static readonly RapidOcrOptions Options = RapidOcrOptions.Default with
     {
         TextScore = 0f,
+        DoAngle = false,
     };
 
     private static readonly object Gate = new();
     private static RapidOcr? _engine;
+    private static object? _session;
 
     static PpOcr()
     {
@@ -51,7 +53,6 @@ internal static class PpOcr
             using var bitmap = ToBitmap(bgra, width, height);
             var result = _engine!.Detect(bitmap, Options);
             var lines = new List<RecognizedLine>();
-            var logged = new List<OcrLineRecord>();
             if (result?.TextBlocks is not null)
             {
                 foreach (var block in result.TextBlocks)
@@ -59,7 +60,6 @@ internal static class PpOcr
                     var text = block.Text?.Trim();
                     if (string.IsNullOrWhiteSpace(text)) continue;
                     var confidence = Average(block.CharScores);
-                    logged.Add(new OcrLineRecord(text, confidence));
                     if (block.BoxPoints is null || block.BoxPoints.Length < 4) continue;
                     var minX = Math.Clamp(Min(block.BoxPoints, point => point.X), 0, width);
                     var minY = Math.Clamp(Min(block.BoxPoints, point => point.Y), 0, height);
@@ -70,7 +70,6 @@ internal static class PpOcr
                 }
             }
 
-            OcrLog.Record(new OcrExchange(DateTimeOffset.Now, logged));
             return lines;
         }
     }
@@ -92,11 +91,14 @@ internal static class PpOcr
 
         var folder = BundledFolder();
         var engine = new RapidOcr();
+        var session = RapidOcr.GetDefaultSessionOptions(2);
+        _session = session;
         engine.InitModels(
             Path.Combine(folder, "ch_PP-OCRv5_mobile_det.onnx"),
             Path.Combine(folder, "ch_PP-LCNet_x0_25_textline_ori_cls_mobile.onnx"),
             rec,
-            dict);
+            dict,
+            session);
         _engine = engine;
     }
 

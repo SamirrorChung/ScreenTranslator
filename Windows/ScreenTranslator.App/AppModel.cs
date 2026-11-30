@@ -14,6 +14,7 @@ public sealed class AppModel : INotifyPropertyChanged
     private readonly Dispatcher _dispatcher;
     private readonly string _settingsPath;
     private SourceLanguage _sourceLanguage;
+    private OcrEngine _engine;
     private string _model;
     private string _ollamaUrl;
     private double _opacity;
@@ -36,6 +37,7 @@ public sealed class AppModel : INotifyPropertyChanged
             "settings.json");
         var stored = Load();
         _sourceLanguage = SourceLanguages.Parse(stored?.SourceLanguage);
+        _engine = OcrEngines.Parse(stored?.OcrEngine);
         _model = string.IsNullOrWhiteSpace(stored?.Model) ? TranslatorConfig.Default.Model : stored.Model;
         _ollamaUrl = string.IsNullOrWhiteSpace(stored?.OllamaUrl)
             ? TranslatorConfig.Default.BaseUrl.GetComponents(UriComponents.SchemeAndServer, UriFormat.Unescaped)
@@ -56,6 +58,18 @@ public sealed class AppModel : INotifyPropertyChanged
         {
             if (_sourceLanguage == value) return;
             _sourceLanguage = value;
+            Notify();
+            PersistAndApply(refreshTranslation: true);
+        }
+    }
+
+    internal OcrEngine Engine
+    {
+        get => _engine;
+        set
+        {
+            if (_engine == value) return;
+            _engine = value;
             Notify();
             PersistAndApply(refreshTranslation: true);
         }
@@ -149,6 +163,8 @@ public sealed class AppModel : INotifyPropertyChanged
 
     public void Bootstrap() => RefreshOcrWarning();
 
+    internal void NoteHotkeyFailure(string labels) => Status = "快速鍵無法註冊：" + labels;
+
     public void ToggleRunning()
     {
         if (IsRunning) Pause();
@@ -215,7 +231,7 @@ public sealed class AppModel : INotifyPropertyChanged
     {
         var refresh = _forceRefresh;
         _forceRefresh = false;
-        return new LoopSnapshot(IsRunning, _region, _sourceLanguage, refresh, _pipeline);
+        return new LoopSnapshot(IsRunning, _region, _engine, refresh, _pipeline);
     }
 
     private void Apply(PipelineUpdate update, double pixelScale)
@@ -280,9 +296,9 @@ public sealed class AppModel : INotifyPropertyChanged
             return;
         }
         RefreshOcrWarning();
-        if (!TextRecognizer.IsAvailable(_sourceLanguage))
+        if (!TextRecognizer.IsAvailable(_engine))
         {
-            Status = TextRecognizer.MissingPackMessage(_sourceLanguage);
+            Status = TextRecognizer.MissingPackMessage(_engine);
             return;
         }
 
@@ -341,6 +357,7 @@ public sealed class AppModel : INotifyPropertyChanged
     private async Task RunLoop(CancellationToken token)
     {
         ulong? lastHash = null;
+        DateTime nextPpOcr = DateTime.MinValue;
         string? seenText = null;
         string? settledText = null;
         IReadOnlyList<RecognizedLine>? seenLines = null;
@@ -360,13 +377,23 @@ public sealed class AppModel : INotifyPropertyChanged
 
             try
             {
+                if (snapshot.Engine == OcrEngine.PpOcrV5
+                    && !snapshot.ForceRefresh
+                    && DateTime.UtcNow < nextPpOcr)
+                {
+                    await _dispatcher.InvokeAsync(NoteCaptureHealthy);
+                }
+                else
+                {
                 var frame = await FrameReader.ReadAsync(
                     snapshot.Region,
-                    snapshot.Language,
+                    snapshot.Engine,
                     lastHash,
                     snapshot.ForceRefresh,
                     token);
                 if (frame.Hash is { } hash) lastHash = hash;
+                if (snapshot.Engine == OcrEngine.PpOcrV5 && (frame.Recognized || snapshot.ForceRefresh))
+                    nextPpOcr = DateTime.UtcNow.AddSeconds(1);
 
                 var commit = false;
                 IReadOnlyList<RecognizedLine> lines = [];
@@ -400,6 +427,7 @@ public sealed class AppModel : INotifyPropertyChanged
                 else
                 {
                     await _dispatcher.InvokeAsync(NoteCaptureHealthy);
+                }
                 }
             }
             catch (OperationCanceledException)
@@ -456,14 +484,14 @@ public sealed class AppModel : INotifyPropertyChanged
                 .Where(line => line.Confidence >= minimum && TranslationText.NormalizeLine(line.Text).Length > 0)
                 .OrderBy(line => line.Y)
                 .ThenBy(line => line.X)
-                .Select(line => TranslationText.NormalizeLine(line.Text)));
+                .Select(line => TranslationText.FoldVowelSize(TranslationText.NormalizeLine(line.Text))));
     }
 
     private void RefreshOcrWarning()
     {
-        OcrWarning = TextRecognizer.IsAvailable(_sourceLanguage)
+        OcrWarning = TextRecognizer.IsAvailable(_engine)
             ? ""
-            : TextRecognizer.MissingPackMessage(_sourceLanguage);
+            : TextRecognizer.MissingPackMessage(_engine);
     }
 
     private TranslatorConfig? CurrentConfig() => MakeConfig(_sourceLanguage, _model, _ollamaUrl, _opacity);
@@ -501,6 +529,7 @@ public sealed class AppModel : INotifyPropertyChanged
             var stored = new StoredSettings
             {
                 SourceLanguage = _sourceLanguage.RawValue(),
+                OcrEngine = OcrEngines.Raw(_engine),
                 Model = _model,
                 OllamaUrl = _ollamaUrl,
                 Opacity = _opacity,
@@ -518,18 +547,18 @@ public sealed class AppModel : INotifyPropertyChanged
 
     private sealed class LoopSnapshot
     {
-        public LoopSnapshot(bool isRunning, CaptureRegion? region, SourceLanguage language, bool forceRefresh, TranslationPipeline pipeline)
+        public LoopSnapshot(bool isRunning, CaptureRegion? region, OcrEngine engine, bool forceRefresh, TranslationPipeline pipeline)
         {
             IsRunning = isRunning;
             Region = region;
-            Language = language;
+            Engine = engine;
             ForceRefresh = forceRefresh;
             Pipeline = pipeline;
         }
 
         public bool IsRunning { get; }
         public CaptureRegion? Region { get; }
-        public SourceLanguage Language { get; }
+        public OcrEngine Engine { get; }
         public bool ForceRefresh { get; }
         public TranslationPipeline Pipeline { get; }
     }
@@ -538,6 +567,9 @@ public sealed class AppModel : INotifyPropertyChanged
     {
         [JsonPropertyName("sourceLanguage")]
         public string? SourceLanguage { get; set; }
+
+        [JsonPropertyName("ocrEngine")]
+        public string? OcrEngine { get; set; }
 
         [JsonPropertyName("model")]
         public string? Model { get; set; }

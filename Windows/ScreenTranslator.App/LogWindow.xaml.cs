@@ -74,15 +74,16 @@ public partial class LogWindow : Window
         }
 
         var when = exchange.At.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss");
+        var engine = string.IsNullOrEmpty(exchange.Engine) ? "" : $"{exchange.Engine}  ·  ";
         if (exchange.Lines.Count == 0)
         {
-            OcrHeader.Text = $"{when}  ·  沒有辨識到文字";
+            OcrHeader.Text = $"{when}  ·  {engine}沒有辨識到文字";
             OcrHeader.Foreground = ErrorBrush;
             OcrBox.Text = "";
             return;
         }
 
-        OcrHeader.Text = $"{when}  ·  {exchange.Lines.Count} 行";
+        OcrHeader.Text = $"{when}  ·  {engine}{exchange.Lines.Count} 行";
         OcrHeader.Foreground = NormalBrush;
         OcrBox.Text = string.Join(
             Environment.NewLine,

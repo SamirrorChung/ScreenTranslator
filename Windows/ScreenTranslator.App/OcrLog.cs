@@ -2,7 +2,7 @@ namespace ScreenTranslator;
 
 internal sealed record OcrLineRecord(string Text, double Confidence);
 
-internal sealed record OcrExchange(DateTimeOffset At, IReadOnlyList<OcrLineRecord> Lines);
+internal sealed record OcrExchange(DateTimeOffset At, IReadOnlyList<OcrLineRecord> Lines, string Engine);
 
 internal static class OcrLog
 {

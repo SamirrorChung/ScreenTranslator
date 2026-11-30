@@ -45,6 +45,42 @@ public static class TranslationText
         return collapsed.Trim();
     }
 
+    public static string FoldVowelSize(string text)
+    {
+        if (text.IndexOfAny(SmallVowels) < 0) return text;
+        var chars = text.ToCharArray();
+        for (var i = 0; i < chars.Length; i++)
+            chars[i] = FoldVowel(chars[i]);
+        return new string(chars);
+    }
+
+    private static readonly char[] SmallVowels =
+    [
+        'ぁ', 'ぃ', 'ぅ', 'ぇ', 'ぉ',
+        'ァ', 'ィ', 'ゥ', 'ェ', 'ォ',
+        'ｧ', 'ｨ', 'ｩ', 'ｪ', 'ｫ',
+    ];
+
+    private static char FoldVowel(char value) => value switch
+    {
+        'ぁ' => 'あ',
+        'ぃ' => 'い',
+        'ぅ' => 'う',
+        'ぇ' => 'え',
+        'ぉ' => 'お',
+        'ァ' => 'ア',
+        'ィ' => 'イ',
+        'ゥ' => 'ウ',
+        'ェ' => 'エ',
+        'ォ' => 'オ',
+        'ｧ' => 'ｱ',
+        'ｨ' => 'ｲ',
+        'ｩ' => 'ｳ',
+        'ｪ' => 'ｴ',
+        'ｫ' => 'ｵ',
+        _ => value,
+    };
+
     public static string Clean(string raw)
     {
         var text = raw.Trim();

@@ -9,7 +9,7 @@
 | 程式 | Swift 6、AppKit 選單列 | C#、WPF，系統匣 |
 | 系統 | macOS 14 以上 | Windows 10 2004 以上，含 Windows 11 |
 | 擷取 | ScreenCaptureKit | 螢幕 BitBlt |
-| 辨識 | Apple Vision | PP-OCRv5 中日文模型 |
+| 辨識 | Apple Vision | PP-OCRv5，可改回剪取工具 OneOCR |
 | 設定 | UserDefaults | `%AppData%\ScreenTranslator\settings.json` |
 
 預設連到 `http://127.0.0.1:11434`，模型是 `qwen2.5:7b`。目標語言固定是繁體中文。
@@ -29,10 +29,12 @@ ollama pull qwen2.5:7b
 3. 選「開始」。選單會改成「暫停」。
 4. 「設定…」可改來源語言、模型名稱、Ollama 位址和遮罩不透明度。
 
+Windows 在程式執行時可以用全域快速鍵，遊戲視窗在前面也有效：Shift+A 圈選區域、Shift+S 開始或暫停、Shift+D 打開紀錄、Shift+R 重新整理。這段時間其他程式收不到這四組按鍵。
+
 來源語言有：自動、日文、英文、簡體中文、繁體中文。
 
 - Mac 的「自動」會依序嘗試日文、英文、繁體中文、簡體中文，並依辨識信心取用。
-- Windows 不看來源語言，一律用 PP-OCRv5。來源語言只影響翻譯提示。連續兩次讀到同一段文字才翻譯，避免逐字跳出時閃爍。背景一直在動也會辨識。
+- Windows 預設用 PP-OCRv5，設定裡可以改回剪取工具 OneOCR。來源語言只影響翻譯提示。連續兩次讀到同一段文字才翻譯，避免逐字跳出時閃爍。背景一直在動也會辨識。
 
 翻譯結果會快取。Mac 在畫面短時間變成空白時，遮罩會再留約 0.4 秒才清掉。Windows 連續兩次沒有讀到文字就清掉遮罩。
 
@@ -42,7 +44,7 @@ ollama pull qwen2.5:7b
 
 ### Windows 光學字元辨識
 
-Windows 版使用 PP-OCRv5 的中日文模型，不需要安裝語言的光學字元辨識，也不需要剪取工具。偵測模型會跟著建置結果放在程式旁邊的 `models\v5`。第一次辨識時，識別模型會下載到 `%LocalAppData%\ScreenTranslator\ppocrv5`，需要網路。設定視窗的「重新整理」會立刻再辨識一次，就算畫面沒有變。
+Windows 版預設使用 PP-OCRv5 的中日文模型。畫面一直在動時，它大約每秒才辨識一次，避免顯示卡持續滿載。剪取工具仍大約每 150 毫秒看一次。偵測模型會跟著建置結果放在程式旁邊的 `models\v5`。第一次辨識時，識別模型會下載到 `%LocalAppData%\ScreenTranslator\ppocrv5`，需要網路。設定裡的「辨識」可以改回剪取工具 OneOCR；選這項時要已安裝「剪取工具」，第一次辨識會把辨識檔複製到 `%LocalAppData%\ScreenTranslator\oneocr`。設定視窗的「重新整理」會立刻再辨識一次，就算畫面沒有變。
 
 ## 建置
 
@@ -100,6 +102,6 @@ Windows/
 
 ## 限制
 
-- 沒有安裝程式，也沒有全域快速鍵。
+- 沒有安裝程式。Windows 的全域快速鍵是 Shift+A、Shift+S、Shift+D、Shift+R。
 - 獨佔全螢幕的遊戲在 Windows 上可能擷到黑畫面。視窗化或無邊框的影片與字幕可以擷。
 - 遮罩是點擊穿透的，所以設定視窗不要設成永遠在最上層，否則會被遮罩擋住卻點不到。

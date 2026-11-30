@@ -44,6 +44,15 @@ public class PipelineTests
     }
 
     [Fact]
+    public void SmallVowelKanaFoldsWithoutTouchingMeaningChanges()
+    {
+        Assert.Equal("はあ", TranslationText.FoldVowelSize("はぁ"));
+        Assert.Equal("ハア", TranslationText.FoldVowelSize(TranslationText.NormalizeLine("  ハァ  ")));
+        Assert.Equal("きゃ", TranslationText.FoldVowelSize("きゃ"));
+        Assert.Equal("って", TranslationText.FoldVowelSize("って"));
+    }
+
+    [Fact]
     public async Task WhitespaceDifferencesDoNotRetranslate()
     {
         var translator = new ScriptedTranslator(ScriptedTranslator.Result.Success("你好"));

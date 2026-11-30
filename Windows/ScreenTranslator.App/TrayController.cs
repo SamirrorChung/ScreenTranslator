@@ -12,12 +12,14 @@ internal sealed class TrayController : IDisposable
     private readonly ToolStripMenuItem _statusItem;
     private readonly ToolStripMenuItem _regionItem;
     private readonly ToolStripMenuItem _toggleItem;
+    private readonly HotkeyController _hotkeys;
     private SettingsWindow? _settings;
     private IntPtr _iconHandle;
 
     public TrayController(AppModel model)
     {
         _model = model;
+        _hotkeys = new HotkeyController(model);
         _icon = new NotifyIcon
         {
             Icon = CreateIcon(),
@@ -26,13 +28,13 @@ internal sealed class TrayController : IDisposable
         };
         _statusItem = new ToolStripMenuItem { Enabled = false };
         _regionItem = new ToolStripMenuItem { Enabled = false };
-        _toggleItem = new ToolStripMenuItem();
+        _toggleItem = new ToolStripMenuItem { ShortcutKeyDisplayString = "Shift+S" };
         _toggleItem.Click += (_, _) => _model.ToggleRunning();
-        var selectItem = new ToolStripMenuItem("圈選區域");
+        var selectItem = new ToolStripMenuItem("圈選區域") { ShortcutKeyDisplayString = "Shift+A" };
         selectItem.Click += (_, _) => _model.SelectRegion();
-        var refreshItem = new ToolStripMenuItem("重新整理");
+        var refreshItem = new ToolStripMenuItem("重新整理") { ShortcutKeyDisplayString = "Shift+R" };
         refreshItem.Click += (_, _) => _model.Refresh();
-        var logItem = new ToolStripMenuItem("紀錄…");
+        var logItem = new ToolStripMenuItem("紀錄…") { ShortcutKeyDisplayString = "Shift+D" };
         logItem.Click += (_, _) => LogWindow.ShowLatest();
         var settingsItem = new ToolStripMenuItem("設定…");
         settingsItem.Click += (_, _) => ShowSettings();
@@ -74,6 +76,7 @@ internal sealed class TrayController : IDisposable
 
     public void Dispose()
     {
+        _hotkeys.Dispose();
         _icon.Visible = false;
         if (_iconHandle != IntPtr.Zero)
         {

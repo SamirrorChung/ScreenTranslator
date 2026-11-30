@@ -12,6 +12,9 @@
         <TextBlock Text="來源語言" Margin="0,0,0,4"/>
         <ComboBox x:Name="LanguageBox" Margin="0,0,0,14"/>
 
+        <TextBlock Text="辨識" Margin="0,0,0,4"/>
+        <ComboBox x:Name="EngineBox" Margin="0,0,0,14"/>
+
         <TextBlock Text="模型" Margin="0,0,0,4"/>
         <TextBox x:Name="ModelBox" Margin="0,0,0,14"/>
 

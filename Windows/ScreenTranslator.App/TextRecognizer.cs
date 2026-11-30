@@ -1,15 +1,35 @@
 namespace ScreenTranslator;
 
+internal enum OcrEngine
+{
+    PpOcrV5,
+    OneOcr,
+}
+
+internal static class OcrEngines
+{
+    public static OcrEngine Parse(string? value) =>
+        string.Equals(value, "oneocr", StringComparison.OrdinalIgnoreCase)
+            ? OcrEngine.OneOcr
+            : OcrEngine.PpOcrV5;
+
+    public static string Raw(OcrEngine engine) =>
+        engine == OcrEngine.OneOcr ? "oneocr" : "ppocrv5";
+
+    public static string Label(OcrEngine engine) =>
+        engine == OcrEngine.OneOcr ? "剪取工具" : "PP-OCRv5";
+}
+
 internal static class TextRecognizer
 {
-    public static string MissingPackMessage(SourceLanguage language) => PpOcr.MissingMessage;
+    public static string MissingPackMessage(OcrEngine engine) =>
+        engine == OcrEngine.OneOcr ? OneOcr.MissingMessage : PpOcr.MissingMessage;
 
-    public static bool IsAvailable(SourceLanguage language)
+    public static bool IsAvailable(OcrEngine engine)
     {
-        _ = language;
         try
         {
-            return PpOcr.BundledModelsPresent();
+            return engine == OcrEngine.OneOcr ? OneOcr.IsInstalled() : PpOcr.BundledModelsPresent();
         }
         catch (Exception)
         {
@@ -21,9 +41,18 @@ internal static class TextRecognizer
         byte[] bgra,
         int width,
         int height,
-        SourceLanguage language)
+        OcrEngine engine)
     {
-        _ = language;
-        return Task.Run(() => PpOcr.Recognize(bgra, width, height));
+        return Task.Run(() =>
+        {
+            var lines = engine == OcrEngine.OneOcr
+                ? OneOcr.Recognize(bgra, width, height)
+                : PpOcr.Recognize(bgra, width, height);
+            OcrLog.Record(new OcrExchange(
+                DateTimeOffset.Now,
+                lines.Select(line => new OcrLineRecord(line.Text, line.Confidence)).ToList(),
+                OcrEngines.Label(engine)));
+            return lines;
+        });
     }
 }
