@@ -38,17 +38,16 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         menu.addItem(region)
         menu.addItem(.separator())
 
-        let toggle = NSMenuItem(
+        let toggle = menuItem(
             title: model.isRunning ? "暫停" : "開始",
             action: #selector(toggleRunning),
-            keyEquivalent: ""
+            key: "s"
         )
-        toggle.target = self
         menu.addItem(toggle)
 
-        let select = NSMenuItem(title: "圈選區域", action: #selector(selectRegion), keyEquivalent: "")
-        select.target = self
-        menu.addItem(select)
+        menu.addItem(menuItem(title: "圈選區域", action: #selector(selectRegion), key: "a"))
+        menu.addItem(menuItem(title: "重新整理", action: #selector(refresh), key: "r"))
+        menu.addItem(menuItem(title: "紀錄", action: #selector(showLog), key: "d"))
 
         let settingsItem = NSMenuItem(title: "設定…", action: #selector(showSettings), keyEquivalent: ",")
         settingsItem.target = self
@@ -66,6 +65,21 @@ final class StatusBarController: NSObject, NSMenuDelegate {
 
     @objc private func selectRegion() {
         model.selectRegion()
+    }
+
+    @objc private func refresh() {
+        model.refresh()
+    }
+
+    @objc private func showLog() {
+        LogWindowController.showLatest()
+    }
+
+    private func menuItem(title: String, action: Selector, key: String) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+        item.keyEquivalentModifierMask = .shift
+        item.target = self
+        return item
     }
 
     @objc func showSettings() {

@@ -18,6 +18,7 @@ enum AppMain {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var model: AppModel?
     private var statusBar: StatusBarController?
+    private var hotkeys: HotkeyController?
     private let showNotification = Notification.Name("com.screentranslator.show")
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -41,6 +42,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.model = model
         let statusBar = StatusBarController(model: model)
         self.statusBar = statusBar
+        hotkeys = HotkeyController(model: model)
         statusBar.showSettings()
     }
 

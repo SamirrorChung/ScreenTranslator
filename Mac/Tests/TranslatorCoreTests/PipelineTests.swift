@@ -77,6 +77,13 @@ private func line(
     #expect(await translator.calls == 1)
 }
 
+@Test func smallVowelKanaFoldsWithoutTouchingMeaningChanges() {
+    #expect(TranslationText.foldVowelSize("はぁ") == "はあ")
+    #expect(TranslationText.foldVowelSize(TranslationText.normalizeLine("  ハァ  ")) == "ハア")
+    #expect(TranslationText.foldVowelSize("きゃ") == "きゃ")
+    #expect(TranslationText.foldVowelSize("って") == "って")
+}
+
 @Test func whitespaceDifferencesDoNotRetranslate() async {
     let translator = ScriptedTranslator(results: [.success("你好")])
     let pipeline = TranslationPipeline(config: .default, translator: translator)

@@ -23,7 +23,7 @@ public enum TranslationError: Error, Equatable, Sendable, CustomStringConvertibl
     }
 }
 
-enum TranslationText {
+public enum TranslationText {
     static func systemPrompt(for source: SourceLanguage) -> String {
         let hint: String
         switch source {
@@ -46,7 +46,7 @@ enum TranslationText {
         """
     }
 
-    static func normalizeLine(_ text: String) -> String {
+    public static func normalizeLine(_ text: String) -> String {
         let collapsed = text.replacingOccurrences(
             of: "[ \\t\\u{3000}]+",
             with: " ",
@@ -54,6 +54,19 @@ enum TranslationText {
         )
         return collapsed.trimmingCharacters(in: .whitespacesAndNewlines)
     }
+
+    /// Maps small kana vowels onto their full-size forms so OCR flicker does not look like a new sentence.
+    /// Small ya, yu, yo, and sokuon stay as they are.
+    public static func foldVowelSize(_ text: String) -> String {
+        guard text.contains(where: { vowelFolds[$0] != nil }) else { return text }
+        return String(text.map { vowelFolds[$0] ?? $0 })
+    }
+
+    private static let vowelFolds: [Character: Character] = [
+        "ぁ": "あ", "ぃ": "い", "ぅ": "う", "ぇ": "え", "ぉ": "お",
+        "ァ": "ア", "ィ": "イ", "ゥ": "ウ", "ェ": "エ", "ォ": "オ",
+        "ｧ": "ｱ", "ｨ": "ｲ", "ｩ": "ｳ", "ｪ": "ｴ", "ｫ": "ｵ",
+    ]
 
     static func clean(_ raw: String) -> String {
         var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -92,8 +105,12 @@ public struct OllamaClient: TextTranslating {
         model: String,
         endpoint: URL
     ) async throws -> String {
+        let prompt = TranslationText.systemPrompt(for: sourceLanguage)
         let source = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !source.isEmpty else { throw TranslationError.emptySource }
+        guard !source.isEmpty else {
+            TranslationLog.record(model: model, systemPrompt: prompt, content: text, response: nil, error: TranslationError.emptySource.description)
+            throw TranslationError.emptySource
+        }
 
         let url = endpoint.appendingPathComponent("api/chat")
         var request = URLRequest(url: url)
@@ -106,29 +123,50 @@ public struct OllamaClient: TextTranslating {
             think: false,
             keepAlive: "30m",
             messages: [
-                .init(role: "system", content: TranslationText.systemPrompt(for: sourceLanguage)),
+                .init(role: "system", content: prompt),
                 .init(role: "user", content: source),
             ],
             options: .init(temperature: 0.1, numPredict: 256)
         )
-        request.httpBody = try JSONEncoder().encode(body)
+        do {
+            request.httpBody = try JSONEncoder().encode(body)
+        } catch {
+            TranslationLog.record(model: model, systemPrompt: prompt, content: source, response: nil, error: TranslationError.unreachable.description)
+            throw TranslationError.unreachable
+        }
 
         let data: Data
         let response: URLResponse
         do {
             (data, response) = try await session.data(for: request)
         } catch {
+            TranslationLog.record(model: model, systemPrompt: prompt, content: source, response: nil, error: TranslationError.unreachable.description)
             throw TranslationError.unreachable
         }
         guard let http = response as? HTTPURLResponse else {
+            TranslationLog.record(model: model, systemPrompt: prompt, content: source, response: nil, error: TranslationError.unreachable.description)
             throw TranslationError.unreachable
         }
         guard http.statusCode == 200 else {
-            throw TranslationError.badStatus(http.statusCode)
+            let error = TranslationError.badStatus(http.statusCode)
+            TranslationLog.record(model: model, systemPrompt: prompt, content: source, response: String(data: data, encoding: .utf8), error: error.description)
+            throw error
         }
-        let decoded = try JSONDecoder().decode(ChatResponse.self, from: data)
-        let cleaned = TranslationText.clean(decoded.message.content)
-        guard !cleaned.isEmpty else { throw TranslationError.emptyResponse }
+        let payload = String(data: data, encoding: .utf8)
+        let decoded: ChatResponse
+        do {
+            decoded = try JSONDecoder().decode(ChatResponse.self, from: data)
+        } catch {
+            TranslationLog.record(model: model, systemPrompt: prompt, content: source, response: payload, error: TranslationError.emptyResponse.description)
+            throw TranslationError.emptyResponse
+        }
+        let content = decoded.message.content
+        let cleaned = TranslationText.clean(content)
+        guard !cleaned.isEmpty else {
+            TranslationLog.record(model: model, systemPrompt: prompt, content: source, response: content, error: TranslationError.emptyResponse.description)
+            throw TranslationError.emptyResponse
+        }
+        TranslationLog.record(model: model, systemPrompt: prompt, content: source, response: content, error: nil)
         return cleaned
     }
 }

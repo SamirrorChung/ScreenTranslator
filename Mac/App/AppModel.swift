@@ -166,6 +166,23 @@ final class AppModel: ObservableObject {
         }
     }
 
+    func noteHotkeyFailure(_ labels: String) {
+        status = "快速鍵無法註冊：\(labels)"
+    }
+
+    func refresh() {
+        guard region != nil else {
+            status = "請先圈選區域"
+            return
+        }
+        forceRefresh = true
+        if !isRunning {
+            start()
+        } else {
+            status = "重新辨識中"
+        }
+    }
+
     private func start() {
         guard !isRunning else { return }
         guard let region else {
@@ -219,7 +236,7 @@ final class AppModel: ObservableObject {
         }
         hasScreenPermission = CGRequestScreenCaptureAccess()
         if !hasScreenPermission {
-            status = "需要螢幕錄製權限"
+            status = "需要螢幕錄製權限，允許後請完全結束再開啟"
         }
         return hasScreenPermission
     }
@@ -280,6 +297,9 @@ private enum Keys {
 
 private func runCaptureLoop(model: AppModel) async {
     var lastHash: UInt64?
+    var seenText: String?
+    var settledText: String?
+    var seenLines: [RecognizedLine]?
     while !Task.isCancelled {
         let started = ContinuousClock.now
         let snapshot = await model.consumeSnapshot()
@@ -295,8 +315,31 @@ private func runCaptureLoop(model: AppModel) async {
             if let hash = frame.hash {
                 lastHash = hash
             }
-            if frame.changed {
-                let update = await snapshot.pipeline.update(lines: frame.lines, now: Date())
+
+            let commit: Bool
+            let lines: [RecognizedLine]
+            let signature: String
+            if !frame.changed {
+                commit = seenText != settledText && seenLines != nil
+                lines = seenLines ?? []
+                signature = seenText ?? ""
+            } else {
+                signature = textSignature(frame.lines)
+                let repeated = seenText == signature
+                seenText = signature
+                seenLines = frame.lines
+                commit = snapshot.forceRefresh || (repeated && signature != settledText)
+                lines = frame.lines
+                OcrLog.record(lines: frame.lines)
+            }
+
+            if commit {
+                var update = await snapshot.pipeline.update(lines: lines, now: Date())
+                if signature.isEmpty, case .waitingToClear = update.note {
+                    let later = Date().addingTimeInterval(TranslatorConfig.default.emptyHold)
+                    update = await snapshot.pipeline.update(lines: [], now: later)
+                }
+                settledText = signature
                 await model.apply(update, pixelScale: frame.pixelScale)
             } else {
                 await model.noteCaptureHealthy()
@@ -311,4 +354,16 @@ private func runCaptureLoop(model: AppModel) async {
             try? await Task.sleep(for: interval - elapsed)
         }
     }
+}
+
+private func textSignature(_ lines: [RecognizedLine]) -> String {
+    let minimum = TranslatorConfig.default.minimumConfidence
+    return lines
+        .filter { $0.confidence >= minimum && !TranslationText.normalizeLine($0.text).isEmpty }
+        .sorted { lhs, rhs in
+            if lhs.y != rhs.y { return lhs.y < rhs.y }
+            return lhs.x < rhs.x
+        }
+        .map { TranslationText.foldVowelSize(TranslationText.normalizeLine($0.text)) }
+        .joined(separator: "\n")
 }

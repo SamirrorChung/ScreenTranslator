@@ -36,7 +36,7 @@ struct SettingsView: View {
             Text(model.status)
 
             if !model.hasScreenPermission {
-                Text("需要螢幕錄製權限。到「系統設定 › 隱私權與安全性 › 螢幕錄製」允許「螢幕翻譯」。允許後再按一次開始。")
+                Text("需要螢幕錄製權限。請在系統設定允許「螢幕翻譯」，然後完全結束 App 再重新開啟。")
                     .font(.callout)
                     .foregroundStyle(.orange)
                     .fixedSize(horizontal: false, vertical: true)
